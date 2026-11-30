@@ -132,14 +132,22 @@ jobs:
           MAVEN_PASSWORD: ${{ secrets.MAVEN_PASSWORD }}
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
         run: |
-          if [[ "${{ needs.build.outputs.version }}" == *-SNAPSHOT ]]; then
-            echo "------- Maven Deploy snapshot -------";
+          set -euo pipefail
+          VERSION="${{ needs.build.outputs.version }}"
+          if [ -z "$VERSION" ]; then
+            echo "::error::no version for the Maven publish step"; exit 1
+          fi
+          if [[ "$VERSION" == *-SNAPSHOT ]]; then
+            echo "------- Maven Deploy snapshot $VERSION to the Central snapshot repository -------"
             mvn -B -e clean deploy --settings maven-settings.xml
-          elif [[ "${{ needs.build.outputs.version }}" == *-ALPHA ]]; then
-            echo "------- Maven Install alpha -------";
-            mvn -B -e clean install --settings maven-settings.xml
+          elif [[ "$VERSION" =~ -(RC|BETA|ALPHA)$ ]]; then
+            echo "------- Maven Install (signed) $VERSION, maven.lucee-services.com, never Central -------"
+            mvn -B -e clean install -DperformRelease=true --settings maven-settings.xml
+          elif [[ "$VERSION" == *-* ]]; then
+            echo "::error::refusing to publish $VERSION to Maven Central: only a final version (no qualifier) may go to Central"
+            exit 1
           else
-            echo "------- Maven Deploy release -------";
+            echo "------- Maven Deploy release $VERSION to Maven Central -------"
             mvn -B -e clean deploy -DperformRelease=true --settings maven-settings.xml
           fi
 
@@ -163,4 +171,3 @@ jobs:
       artifact-name: jsonata-s3
       version: ${{ needs.build.outputs.version }}
     secrets: inherit
-
