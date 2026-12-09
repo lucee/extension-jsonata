@@ -104,7 +104,14 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     needs: [build, test]
-    if: github.event_name == 'workflow_dispatch' && inputs.deploy && needs.test.result == 'success'
+    # A push to main publishes the -SNAPSHOT version in pom.xml to the Central snapshot repository.
+    # Manual runs with deploy ticked keep the existing behaviour. Pull requests never publish.
+    if: >-
+      needs.test.result == 'success'
+      && ((github.event_name == 'workflow_dispatch' && inputs.deploy)
+        || (github.event_name == 'push'
+          && github.ref == 'refs/heads/main'
+          && endsWith(needs.build.outputs.version, '-SNAPSHOT')))
     steps:
       - uses: actions/checkout@v6
 
